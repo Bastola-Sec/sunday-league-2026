@@ -876,7 +876,11 @@ export default function App() {
 
       {/* Modals */}
       <CinematicClubModal
-        team={selectedClubForCinematic}
+        team={
+          selectedClubForCinematic
+            ? displayTeams.find((t) => t.id === selectedClubForCinematic.id) || selectedClubForCinematic
+            : null
+        }
         allTeams={displayTeams}
         onClose={() => setSelectedClubForCinematic(null)}
         onSelectPlayer={handleSelectPlayer}
