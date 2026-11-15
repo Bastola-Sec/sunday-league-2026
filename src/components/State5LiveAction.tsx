@@ -53,6 +53,7 @@ export const State5LiveAction: React.FC<State5LiveActionProps> = ({
 }) => {
   const [simulatedNoLive, setSimulatedNoLive] = useState(false);
   const [fixtureFilter, setFixtureFilter] = useState<'upcoming' | 'past'>('upcoming');
+  const [selectedClubFilter, setSelectedClubFilter] = useState<string>('all');
 
   // Season & Special Tournament Options
   const availableSeasons = Array.from(
@@ -1061,17 +1062,118 @@ export const State5LiveAction: React.FC<State5LiveActionProps> = ({
             );
           };
 
+          // Available clubs for the selected season or special tournament
+          const clubFilterOptions: Team[] = (() => {
+            if (activeSeasonOption?.isSpecial && activeSeasonOption.tournament?.teams?.length) {
+              return activeSeasonOption.tournament.teams;
+            }
+            const regularClubs = teams.filter(
+              (t) =>
+                !t.isSpecialEventTeam &&
+                !t.id.startsWith('spec-team-') &&
+                !t.id.startsWith('team-a') &&
+                !t.id.startsWith('team-b') &&
+                !t.id.startsWith('team-c') &&
+                !t.id.startsWith('team-d')
+            );
+            return regularClubs.length > 0 ? regularClubs : teams;
+          })();
+
+          const activeClubFilter = clubFilterOptions.some((c) => c.id === selectedClubFilter)
+            ? selectedClubFilter
+            : 'all';
+
+          const filteredUpcomingMatches =
+            activeClubFilter === 'all'
+              ? upcomingMatches
+              : upcomingMatches.filter(
+                  (m) => m.homeTeamId === activeClubFilter || m.awayTeamId === activeClubFilter
+                );
+
+          const filteredFinishedMatches =
+            activeClubFilter === 'all'
+              ? finishedMatches
+              : finishedMatches.filter(
+                  (m) => m.homeTeamId === activeClubFilter || m.awayTeamId === activeClubFilter
+                );
+
+          const selectedClubObj =
+            activeClubFilter === 'all'
+              ? null
+              : clubFilterOptions.find((c) => c.id === activeClubFilter) || null;
+
           return (
             <div>
-              {/* Header Title */}
-              <div className="flex items-center justify-between mb-2 px-1">
+              {/* Header Title & Dropdown Filters */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3 px-1">
                 <span className="text-xs f1-header tracking-[0.18em] text-[#B7CEEC] uppercase flex items-center gap-2">
                   <Calendar className="w-4 h-4 text-[#4C787E]" />
                   {fixtureFilter === 'past' ? 'Past Matches & Results' : 'Upcoming Fixtures'}
                 </span>
-                <span className="text-[10px] f1-sub-header text-[#B7CEEC]/60">
-                  {fixtureFilter === 'past' ? 'Completed Results' : 'Chronological Schedule'}
-                </span>
+
+                {/* Club & Season/Event Dropdowns */}
+                <div className="flex items-center gap-2">
+                  {/* Club Filter Dropdown */}
+                  <div className="relative flex-1 sm:flex-initial">
+                    <select
+                      value={activeClubFilter}
+                      onChange={(e) => {
+                        const nextClubId = e.target.value;
+                        setSelectedClubFilter(nextClubId);
+                        if (nextClubId !== 'all') {
+                          const clubUpcoming = upcomingMatches.filter(
+                            (m) => m.homeTeamId === nextClubId || m.awayTeamId === nextClubId
+                          );
+                          const clubPast = finishedMatches.filter(
+                            (m) => m.homeTeamId === nextClubId || m.awayTeamId === nextClubId
+                          );
+                          if (fixtureFilter === 'upcoming' && clubUpcoming.length === 0 && clubPast.length > 0) {
+                            setFixtureFilter('past');
+                          } else if (fixtureFilter === 'past' && clubPast.length === 0 && clubUpcoming.length > 0) {
+                            setFixtureFilter('upcoming');
+                          }
+                        }
+                      }}
+                      className="w-full px-3 py-1.5 rounded-xl bg-[#080d14] border border-[#4C787E]/60 text-[#B7CEEC] text-[10px] font-mono font-black uppercase tracking-wider appearance-none cursor-pointer pr-7 shadow-md hover:border-[#B7CEEC] transition-all truncate"
+                    >
+                      <option value="all" className="bg-[#05080c] text-white font-mono">
+                        🏟️ ALL CLUBS
+                      </option>
+                      {clubFilterOptions.map((club) => (
+                        <option
+                          key={`club-dropdown-opt-${club.id}`}
+                          value={club.id}
+                          className="bg-[#05080c] text-white font-mono"
+                        >
+                          ⚽ {club.name.toUpperCase()}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="w-3.5 h-3.5 text-[#B7CEEC] absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+
+                  {/* Season & Special Event Dropdown */}
+                  {seasonOptions.length >= 1 && (
+                    <div className="relative flex-1 sm:flex-initial">
+                      <select
+                        value={selectedSeasonId}
+                        onChange={(e) => handleSeasonChange(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-xl bg-[#080d14] border border-amber-400/50 text-amber-300 text-[10px] font-mono font-black uppercase tracking-wider appearance-none cursor-pointer pr-7 shadow-md hover:border-amber-400 transition-all truncate"
+                      >
+                        {seasonOptions.map((opt) => (
+                          <option
+                            key={`fixture-season-dropdown-${opt.id}`}
+                            value={opt.id}
+                            className="bg-[#05080c] text-white font-mono"
+                          >
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="w-3.5 h-3.5 text-amber-400 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* 2-OPTION TOGGLE FILTER BAR */}
@@ -1085,7 +1187,7 @@ export const State5LiveAction: React.FC<State5LiveActionProps> = ({
                       : 'text-gray-400 hover:text-white hover:bg-white/5'
                   }`}
                 >
-                  <span>📅 Upcoming Fixtures</span>
+                  <span>📅 Upcoming Fixtures ({filteredUpcomingMatches.length})</span>
                 </button>
 
                 <button
@@ -1097,26 +1199,45 @@ export const State5LiveAction: React.FC<State5LiveActionProps> = ({
                       : 'text-gray-400 hover:text-white hover:bg-white/5'
                   }`}
                 >
-                  <span>✅ Past Results</span>
+                  <span>✅ Past Results ({filteredFinishedMatches.length})</span>
                 </button>
               </div>
 
               {/* RENDER ACTIVE FIXTURES OR PAST MATCHES */}
               {fixtureFilter === 'upcoming' ? (
-                upcomingMatches.length === 0 ? (
+                filteredUpcomingMatches.length === 0 ? (
                   <div className="p-6 rounded-2xl bg-[#05080c]/80 border border-white/10 text-center text-xs text-gray-400 font-mono space-y-1">
-                    <p className="font-extrabold text-white text-sm">No Upcoming Fixtures Scheduled</p>
-                    <p className="text-[10px] text-[#B7CEEC]/60">Check back after official match telemetry is recorded.</p>
+                    <p className="font-extrabold text-white text-sm">
+                      {selectedClubObj
+                        ? `No Upcoming Fixtures for ${selectedClubObj.name}`
+                        : 'No Upcoming Fixtures Scheduled'}
+                    </p>
+                    <p className="text-[10px] text-[#B7CEEC]/60">
+                      {filteredFinishedMatches.length > 0
+                        ? 'Switch to Past Results to view completed matches for this selection.'
+                        : 'Check back after official match telemetry is recorded.'}
+                    </p>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    {upcomingMatches.map((m, idx) => renderMatchCard(m, idx))}
+                    {filteredUpcomingMatches.map((m, idx) => renderMatchCard(m, idx))}
                   </div>
                 )
+              ) : filteredFinishedMatches.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-[#05080c]/80 border border-white/10 text-center text-xs text-gray-400 font-mono space-y-1">
+                  <p className="font-extrabold text-white text-sm">
+                    {selectedClubObj
+                      ? `No Past Results for ${selectedClubObj.name}`
+                      : 'No Completed Matches Yet'}
+                  </p>
+                  <p className="text-[10px] text-[#B7CEEC]/60">
+                    Completed match scores and event timelines will appear here.
+                  </p>
+                </div>
               ) : (
                 /* PAST MATCHES RESULTS CARDS */
                 <div className="space-y-3">
-                  {finishedMatches.map((match, idx) => {
+                  {filteredFinishedMatches.map((match, idx) => {
                     const home = getTeam(match.homeTeamId);
                     const away = getTeam(match.awayTeamId);
 
