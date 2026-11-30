@@ -546,16 +546,48 @@ export default function App() {
 
   // Update full match properties & automatically recalculate league standings + player telemetry stats
   const handleUpdateFullMatch = (matchId: string, updatedFields: Partial<Match>) => {
-    setMatches((prev) =>
-      prev.map((m) => (m.id === matchId ? { ...m, ...updatedFields } : m))
-    );
+    setMatches((prev) => {
+      const exists = prev.some((m) => m.id === matchId);
+      if (exists) {
+        return prev.map((m) => (m.id === matchId ? { ...m, ...updatedFields, id: matchId } : m));
+      }
+      const newMatch: Match = {
+        id: matchId,
+        homeTeamId: updatedFields.homeTeamId || 'momo-strikers',
+        awayTeamId: updatedFields.awayTeamId || 'jhyap-warriors',
+        homeScore: updatedFields.homeScore ?? 0,
+        awayScore: updatedFields.awayScore ?? 0,
+        minute: updatedFields.minute ?? 0,
+        isLive: updatedFields.isLive ?? false,
+        isFinished: updatedFields.isFinished ?? false,
+        startTime: updatedFields.startTime || 'Sun • 8:30 AM',
+        venue: updatedFields.venue || 'De Anza Stadium',
+        possessionHome: updatedFields.possessionHome ?? 50,
+        possessionAway: updatedFields.possessionAway ?? 50,
+        shotsHome: updatedFields.shotsHome ?? 0,
+        shotsAway: updatedFields.shotsAway ?? 0,
+        shotsOnTargetHome: updatedFields.shotsOnTargetHome ?? 0,
+        shotsOnTargetAway: updatedFields.shotsOnTargetAway ?? 0,
+        foulsHome: updatedFields.foulsHome ?? 0,
+        foulsAway: updatedFields.foulsAway ?? 0,
+        events: updatedFields.events ?? [],
+        weekNumber: updatedFields.weekNumber ?? 1,
+        matchType: updatedFields.matchType || 'Regular',
+        status: updatedFields.status || 'scheduled',
+        matchFormat: updatedFields.matchFormat || '8v8',
+        halfDurationMinutes: updatedFields.halfDurationMinutes ?? 20,
+        seasonNumber: updatedFields.seasonNumber ?? currentSeasonNumber,
+        ...updatedFields,
+      };
+      return [...prev, newMatch];
+    });
 
     // Save updated match fields safely to Cloud Firestore
-    saveMatchToFirestore(matchId, updatedFields);
+    saveMatchToFirestore(matchId, { id: matchId, ...updatedFields });
 
     // Also update current open match modal if active
     if (selectedMatchForModal && selectedMatchForModal.id === matchId) {
-      setSelectedMatchForModal((prev) => (prev ? { ...prev, ...updatedFields } : null));
+      setSelectedMatchForModal((prev) => (prev ? { ...prev, ...updatedFields, id: matchId } : null));
     }
   };
 

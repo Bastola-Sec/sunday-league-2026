@@ -368,9 +368,10 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   const [editFixtureAwayId, setEditFixtureAwayId] = useState<string>('');
   const [editFixtureStartTime, setEditFixtureStartTime] = useState<string>('');
   const [editFixtureVenue, setEditFixtureVenue] = useState<string>('');
+  const [editFixtureSeasonNumber, setEditFixtureSeasonNumber] = useState<number>(currentSeasonNumber);
   const [editFixtureWeekNumber, setEditFixtureWeekNumber] = useState<number>(1);
   const [editFixtureMatchType, setEditFixtureMatchType] = useState<string>('Regular');
-  const [editFixtureMatchFormat, setEditFixtureMatchFormat] = useState<'7v7' | '8v8'>('7v7');
+  const [editFixtureMatchFormat, setEditFixtureMatchFormat] = useState<'7v7' | '8v8'>('8v8');
   const [editFixtureHalfDuration, setEditFixtureHalfDuration] = useState<number>(20);
   const [editFixtureStatus, setEditFixtureStatus] = useState<string>('scheduled');
   const [editFixtureHomeScore, setEditFixtureHomeScore] = useState<number>(0);
@@ -450,9 +451,10 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
     setEditFixtureAwayId(matchItem.awayTeamId);
     setEditFixtureStartTime(matchItem.startTime || 'Sun, Aug 16 • 8:30 AM');
     setEditFixtureVenue(matchItem.venue || 'De Anza Stadium');
+    setEditFixtureSeasonNumber(matchItem.seasonNumber || currentSeasonNumber);
     setEditFixtureWeekNumber(matchItem.weekNumber || 1);
     setEditFixtureMatchType(matchItem.matchType || 'Regular');
-    setEditFixtureMatchFormat(matchItem.matchFormat || '7v7');
+    setEditFixtureMatchFormat(matchItem.matchFormat || '8v8');
     setEditFixtureHalfDuration(matchItem.halfDurationMinutes || 20);
     setEditFixtureStatus(matchItem.status || 'scheduled');
     setEditFixtureHomeScore(matchItem.homeScore || 0);
@@ -467,9 +469,23 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   };
 
   const handleOpenCreateFixtureModal = () => {
-    const newId = `FIX-00${matches.length + 1}`;
-    const defaultHome = teams[0]?.id || 'momo-strikers';
-    const defaultAway = teams[1]?.id || 'jhyap-warriors';
+    const targetSeason = typeof adminSeasonFilter === 'number' ? adminSeasonFilter : currentSeasonNumber;
+    const existingIds = new Set(matches.map((m) => m.id));
+    let seq = matches.filter((m) => (m.seasonNumber || 1) === targetSeason).length + 1;
+    let newId = `FIX-S${targetSeason}-${String(seq).padStart(3, '0')}`;
+    while (existingIds.has(newId)) {
+      seq++;
+      newId = `FIX-S${targetSeason}-${String(seq).padStart(3, '0')}`;
+    }
+
+    const regularTeams = teams.filter(
+      (t) => !t.isSpecialEventTeam && !t.id.startsWith('spec-team-')
+    );
+    const defaultHome = regularTeams[0]?.id || teams[0]?.id || 'momo-strikers';
+    const defaultAway = regularTeams[1]?.id || teams[1]?.id || 'jhyap-warriors';
+    const seasonMatches = matches.filter((m) => (m.seasonNumber || 1) === targetSeason);
+    const maxWeek = seasonMatches.reduce((max, m) => Math.max(max, m.weekNumber || 1), 1);
+
     const draftMatch: Match = {
       id: newId,
       homeTeamId: defaultHome,
@@ -479,8 +495,8 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
       minute: 0,
       isLive: false,
       isFinished: false,
-      startTime: 'Sun, Aug 30 • 8:30 AM',
-      venue: 'De Anza Stadium',
+      startTime: 'Sun, Dec 13 • 8:30 AM',
+      venue: 'De Anza Stadium (Pitch 1)',
       possessionHome: 50,
       possessionAway: 50,
       shotsHome: 0,
@@ -490,20 +506,22 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
       foulsHome: 0,
       foulsAway: 0,
       events: [],
-      weekNumber: matches.length > 0 ? (matches[matches.length - 1].weekNumber || 1) : 1,
+      weekNumber: maxWeek,
       matchType: 'Regular',
       status: 'scheduled',
-      matchFormat: '7v7',
+      matchFormat: targetSeason >= 2 ? '8v8' : '7v7',
       halfDurationMinutes: 20,
+      seasonNumber: targetSeason,
     };
     setFixtureToEdit(draftMatch);
     setEditFixtureHomeId(draftMatch.homeTeamId);
     setEditFixtureAwayId(draftMatch.awayTeamId);
     setEditFixtureStartTime(draftMatch.startTime);
     setEditFixtureVenue(draftMatch.venue);
+    setEditFixtureSeasonNumber(targetSeason);
     setEditFixtureWeekNumber(draftMatch.weekNumber || 1);
     setEditFixtureMatchType(draftMatch.matchType || 'Regular');
-    setEditFixtureMatchFormat(draftMatch.matchFormat || '7v7');
+    setEditFixtureMatchFormat(draftMatch.matchFormat || '8v8');
     setEditFixtureHalfDuration(draftMatch.halfDurationMinutes || 20);
     setEditFixtureStatus('scheduled');
     setEditFixtureHomeScore(0);
@@ -525,7 +543,8 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
   };
 
   const handleOpenCreateSpecialEventModal = () => {
-    const newId = `FIX-SE-00${matches.length + 1}`;
+    const targetSeason = typeof adminSeasonFilter === 'number' ? adminSeasonFilter : currentSeasonNumber;
+    const newId = `FIX-SE-${Date.now().toString().slice(-5)}`;
     const defaultHome = teams[0]?.id || 'momo-strikers';
     const defaultAway = teams[1]?.id || 'jhyap-warriors';
     const draftMatch: Match = {
@@ -548,20 +567,22 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
       foulsHome: 0,
       foulsAway: 0,
       events: [],
-      weekNumber: matches.length > 0 ? (matches[matches.length - 1].weekNumber || 1) : 1,
+      weekNumber: 1,
       matchType: 'Special Event',
       status: 'scheduled',
-      matchFormat: '7v7',
+      matchFormat: '8v8',
       halfDurationMinutes: 20,
+      seasonNumber: targetSeason,
     };
     setFixtureToEdit(draftMatch);
     setEditFixtureHomeId(draftMatch.homeTeamId);
     setEditFixtureAwayId(draftMatch.awayTeamId);
     setEditFixtureStartTime(draftMatch.startTime);
     setEditFixtureVenue(draftMatch.venue);
+    setEditFixtureSeasonNumber(targetSeason);
     setEditFixtureWeekNumber(draftMatch.weekNumber || 1);
     setEditFixtureMatchType('Special Event');
-    setEditFixtureMatchFormat(draftMatch.matchFormat || '7v7');
+    setEditFixtureMatchFormat(draftMatch.matchFormat || '8v8');
     setEditFixtureHalfDuration(draftMatch.halfDurationMinutes || 20);
     setEditFixtureStatus('scheduled');
     setEditFixtureHomeScore(0);
@@ -588,13 +609,16 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
 
     const isEnded = editFixtureStatus === 'ended';
     const isLiveMatch = editFixtureStatus === '1st_half' || editFixtureStatus === '2nd_half' || editFixtureStatus === 'halftime';
+    const resolvedSeasonNum = Number(editFixtureSeasonNumber) || currentSeasonNumber;
 
     const updatedPayload: Partial<Match> = {
+      id: fixtureToEdit.id,
       homeTeamId: editFixtureHomeId,
       awayTeamId: editFixtureAwayId,
       startTime: editFixtureStartTime,
       kickoffTime: editFixtureKickoffIso || (editFixtureDate && editFixtureTime ? formatKickoffFromInputs(editFixtureDate, editFixtureTime).iso : undefined),
       venue: editFixtureVenue,
+      seasonNumber: resolvedSeasonNum,
       weekNumber: Number(editFixtureWeekNumber) || 1,
       matchType: editFixtureMatchType,
       matchFormat: editFixtureMatchFormat,
@@ -604,10 +628,25 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
       isLive: isLiveMatch,
       homeScore: Number(editFixtureHomeScore) || 0,
       awayScore: Number(editFixtureAwayScore) || 0,
+      minute: fixtureToEdit.minute ?? (isEnded ? (Number(editFixtureHalfDuration) || 20) * 2 : 0),
+      possessionHome: fixtureToEdit.possessionHome ?? 50,
+      possessionAway: fixtureToEdit.possessionAway ?? 50,
+      shotsHome: fixtureToEdit.shotsHome ?? 0,
+      shotsAway: fixtureToEdit.shotsAway ?? 0,
+      shotsOnTargetHome: fixtureToEdit.shotsOnTargetHome ?? 0,
+      shotsOnTargetAway: fixtureToEdit.shotsOnTargetAway ?? 0,
+      foulsHome: fixtureToEdit.foulsHome ?? 0,
+      foulsAway: fixtureToEdit.foulsAway ?? 0,
+      events: fixtureToEdit.events ?? [],
       motmPlayerName: editFixtureMotmPlayerName.trim() || undefined,
     };
 
     onUpdateFullMatch(fixtureToEdit.id, updatedPayload);
+    setAdminFixtureFilter(isEnded ? 'past' : 'upcoming');
+    if (adminSeasonFilter !== 'all' && adminSeasonFilter !== resolvedSeasonNum) {
+      setAdminSeasonFilter(resolvedSeasonNum);
+    }
+    setEditingMatchId(fixtureToEdit.id);
     setIsFixtureEditModalOpen(false);
     setFixtureToEdit(null);
   };
@@ -3560,6 +3599,10 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                         {t.name} ({t.shortName})
                       </option>
                     ))}
+                    <option value="1st Place">1st Place (Cup Seed)</option>
+                    <option value="2nd Place">2nd Place (Cup Seed)</option>
+                    <option value="3rd Place">3rd Place (Cup Seed)</option>
+                    <option value="tbd">Qualifier Winner (TBD)</option>
                   </select>
                 </div>
 
@@ -3577,6 +3620,10 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                         {t.name} ({t.shortName})
                       </option>
                     ))}
+                    <option value="1st Place">1st Place (Cup Seed)</option>
+                    <option value="2nd Place">2nd Place (Cup Seed)</option>
+                    <option value="3rd Place">3rd Place (Cup Seed)</option>
+                    <option value="tbd">Qualifier Winner (TBD)</option>
                   </select>
                 </div>
               </div>
@@ -3667,8 +3714,22 @@ export const AdminPortalModal: React.FC<AdminPortalModalProps> = ({
                 </div>
               </div>
 
-              {/* Match Settings (Week, Type, Format, Duration) */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {/* Match Settings (Season, Week, Type, Format, Duration) */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                <div>
+                  <label className="block text-[11px] font-extrabold uppercase tracking-wider text-amber-300 mb-1">
+                    Season #
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={editFixtureSeasonNumber}
+                    onChange={(e) => setEditFixtureSeasonNumber(parseInt(e.target.value, 10) || currentSeasonNumber)}
+                    className="w-full bg-[#080d14] border border-amber-400/40 rounded-xl px-3 py-2 text-amber-300 text-xs font-mono font-bold focus:border-amber-400 focus:outline-none text-center"
+                  />
+                </div>
+
                 <div>
                   <label className="block text-[11px] font-extrabold uppercase tracking-wider text-gray-300 mb-1">
                     Week #

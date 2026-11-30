@@ -293,7 +293,10 @@ export function subscribeMatches(onUpdate: (matches: Match[]) => void) {
   return onSnapshot(
     q,
     (snapshot) => {
-      const matchesList: Match[] = snapshot.docs.map((doc) => doc.data() as Match);
+      const matchesList: Match[] = snapshot.docs.map((docSnap) => ({
+        id: docSnap.id,
+        ...(docSnap.data() as Match),
+      }));
       if (matchesList.length > 0) {
         onUpdate(sanitizeMatchesData(matchesList));
       }
@@ -358,7 +361,7 @@ export async function saveTeamRosterToFirestore(teamId: string, roster: Player[]
 export async function saveMatchToFirestore(matchId: string, matchData: Partial<Match>): Promise<void> {
   try {
     const matchRef = doc(db, MATCHES_COL, matchId);
-    const sanitized = sanitizeForFirestore(matchData);
+    const sanitized = sanitizeForFirestore({ id: matchId, ...matchData });
     await setDoc(matchRef, sanitized as any, { merge: true });
   } catch (err) {
     console.error(`Failed to update match ${matchId} in Firestore:`, err);
