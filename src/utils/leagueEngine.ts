@@ -371,98 +371,68 @@ export function computeStandingsAndFinalsMatch(
     rank: idx + 1,
   }));
 
-  // Check if regular season is complete (all regular season matches finished OR teams completed required games)
-  const isRegularSeasonFinished =
-    regularMatches.length > 0
-      ? regularMatches.every((m) => m.isFinished === true || m.status === 'ended')
-      : recalculatedTeams.length > 0 && recalculatedTeams.every((t) => (t.played || 0) >= 4);
-
-  const top1Team = isRegularSeasonFinished ? (rankedTeams[0] || recalculatedTeams[0]) : null;
-  const top2Team = isRegularSeasonFinished ? (rankedTeams[1] || recalculatedTeams[1]) : null;
-  const top3Team = isRegularSeasonFinished ? (rankedTeams[2] || recalculatedTeams[2]) : null;
-
-  // Determine Super Sunday Cup Qualifier (FIX-008 / FIX-S2-014) Winner if completed
-  const fix008Match = matchesList.find(
-    (m) =>
-      m.id === 'FIX-008' ||
-      m.matchType === 'Super Cup Qualifier' ||
-      m.matchType === 'Super Sunday Cup Qualifier'
+  const fullyResolvedMatches = resolveMatchesWithStandings(
+    matchesList,
+    rankedTeams.length > 0 ? rankedTeams : recalculatedTeams
   );
-  let qualifierWinnerTeamId = 'tbd';
-  let qualifierWinnerName = 'Qualifier Winner';
 
-  if (fix008Match && (fix008Match.isFinished || fix008Match.status === 'ended' || fix008Match.homeScore !== fix008Match.awayScore)) {
-    if (fix008Match.homeScore > fix008Match.awayScore) {
-      qualifierWinnerTeamId = fix008Match.homeTeamId;
-      const wTeam = rankedTeams.find((t) => t.id === fix008Match.homeTeamId);
-      if (wTeam) qualifierWinnerName = wTeam.name;
-    } else if (fix008Match.awayScore > fix008Match.homeScore) {
-      qualifierWinnerTeamId = fix008Match.awayTeamId;
-      const wTeam = rankedTeams.find((t) => t.id === fix008Match.awayTeamId);
-      if (wTeam) qualifierWinnerName = wTeam.name;
-    }
-  }
+  // Dynamically award Super Sunday Cup Champion trophy/achievement if a Super Sunday Cup Final has concluded
+  const finalTeams = rankedTeams.map((team) => {
+    const clubAchievements = [...(team.achievements || [])];
+    const clubTrophies = [...(team.trophies || [])];
 
-  // Update Cup Knockout Matches with dynamic top teams or TBD placeholders
-  const updatedMatches = matchesList.map((m) => {
-    if (m.id === 'FIX-007' || m.matchType === 'League Cup' || m.matchType === 'Finals') {
-      if (top1Team && top2Team) {
-        return {
-          ...m,
-          homeTeamId: top1Team.id,
-          awayTeamId: top2Team.id,
-          venue: `De Anza Stadium (League Cup Final: ${top1Team.name} vs ${top2Team.name})`,
-        };
+    fullyResolvedMatches.forEach((m) => {
+      const isSuperFinal =
+        m.matchType === 'Super Sunday Cup Final' ||
+        m.matchType === 'Super Cup Final' ||
+        m.id.endsWith('-015');
+      if (!isSuperFinal || (!m.isFinished && m.status !== 'ended')) return;
+
+      const sNum = m.seasonNumber || 2;
+      let winnerId: string | null = null;
+      if ((m.homeScore || 0) > (m.awayScore || 0)) {
+        winnerId = m.homeTeamId;
+      } else if ((m.awayScore || 0) > (m.homeScore || 0)) {
+        winnerId = m.awayTeamId;
+      } else if ((m.homePenalties ?? 0) > (m.awayPenalties ?? 0)) {
+        winnerId = m.homeTeamId;
+      } else if ((m.awayPenalties ?? 0) > (m.homePenalties ?? 0)) {
+        winnerId = m.awayTeamId;
       }
-      return {
-        ...m,
-        homeTeamId: '1st Place',
-        awayTeamId: '2nd Place',
-        venue: 'De Anza Stadium (League Cup Final: 1st Place vs 2nd Place)',
-      };
-    }
 
-    if (m.id === 'FIX-008' || m.matchType === 'Super Cup Qualifier' || m.matchType === 'Super Sunday Cup Qualifier') {
-      if (top2Team && top3Team) {
-        return {
-          ...m,
-          homeTeamId: top2Team.id,
-          awayTeamId: top3Team.id,
-          venue: `De Anza Stadium (Super Sunday Cup Qualifier: ${top2Team.name} vs ${top3Team.name})`,
-        };
+      if (winnerId === team.id) {
+        const achTitle = `Season ${sNum} Super Sunday Cup Champion 🏆`;
+        if (!clubAchievements.some((a) => a.toLowerCase() === achTitle.toLowerCase())) {
+          clubAchievements.push(achTitle);
+        }
+        if (
+          !clubTrophies.some(
+            (t) =>
+              t.seasonOrEvent === `Season ${sNum}` &&
+              t.title.toLowerCase().includes('super sunday cup')
+          )
+        ) {
+          clubTrophies.push({
+            id: `tr-s${sNum}-super-cup-${team.id}`,
+            title: 'Super Sunday Cup',
+            seasonOrEvent: `Season ${sNum}`,
+            year: 2026,
+            type: 'league_cup',
+            icon: '🏆',
+          });
+        }
       }
-      return {
-        ...m,
-        homeTeamId: '2nd Place',
-        awayTeamId: '3rd Place',
-        venue: 'De Anza Stadium (Super Sunday Cup Qualifier: 2nd Place vs 3rd Place)',
-      };
-    }
+    });
 
-    if (m.id === 'FIX-009' || m.matchType === 'Super Cup Final' || m.matchType === 'Super Sunday Cup Final') {
-      if (top1Team) {
-        return {
-          ...m,
-          homeTeamId: top1Team.id,
-          awayTeamId: qualifierWinnerTeamId,
-          venue: `De Anza Stadium (Super Sunday Cup Final: ${top1Team.name} vs ${qualifierWinnerName})`,
-        };
-      }
-      return {
-        ...m,
-        homeTeamId: '1st Place',
-        awayTeamId: qualifierWinnerTeamId,
-        venue: `De Anza Stadium (Super Sunday Cup Final: 1st Place vs ${qualifierWinnerName})`,
-      };
-    }
-
-    return m;
+    return {
+      ...team,
+      achievements: clubAchievements,
+      trophies: clubTrophies,
+    };
   });
 
-  const fullyResolvedMatches = resolveMatchesWithStandings(updatedMatches, rankedTeams.length > 0 ? rankedTeams : recalculatedTeams);
-
   return {
-    updatedTeams: rankedTeams,
+    updatedTeams: finalTeams,
     updatedMatches: fullyResolvedMatches,
   };
 }
@@ -624,21 +594,25 @@ export function resolveMatchesWithStandings(matchesList: Match[], teamsList: Tea
 
       if (isSuperFinal) {
         newHomeId = rank1 ? rank1.id : '1st Place';
-        // Look up the qualifier match to see if it has concluded
+        // Look up the qualifier match to see if it has concluded AFTER all regular league matches are complete
         const qualMatch = groupMatches.find(
           (x) =>
             x.matchType === 'Super Cup Qualifier' ||
             x.matchType === 'Super Sunday Cup Qualifier' ||
             x.id === 'FIX-008' ||
             x.id.includes('FIX-SC-QUAL') ||
-            x.id.endsWith('014')
+            x.id.endsWith('-014')
         );
-        if (qualMatch && (qualMatch.isFinished || qualMatch.status === 'ended')) {
+        if (isGroupComplete && qualMatch && (qualMatch.isFinished || qualMatch.status === 'ended')) {
+          const qualHomeId = rank2 ? rank2.id : qualMatch.homeTeamId;
+          const qualAwayId = rank3 ? rank3.id : qualMatch.awayTeamId;
           const qH = qualMatch.homeScore || 0;
           const qA = qualMatch.awayScore || 0;
-          if (qH > qA) newAwayId = qualMatch.homeTeamId;
-          else if (qA > qH) newAwayId = qualMatch.awayTeamId;
-          else newAwayId = qualMatch.homeTeamId;
+          if (qH > qA) newAwayId = qualHomeId;
+          else if (qA > qH) newAwayId = qualAwayId;
+          else if ((qualMatch.homePenalties ?? 0) > (qualMatch.awayPenalties ?? 0)) newAwayId = qualHomeId;
+          else if ((qualMatch.awayPenalties ?? 0) > (qualMatch.homePenalties ?? 0)) newAwayId = qualAwayId;
+          else newAwayId = qualHomeId;
         } else {
           newAwayId = 'tbd';
         }
@@ -655,14 +629,25 @@ export function resolveMatchesWithStandings(matchesList: Match[], teamsList: Tea
       if (m.awayTeamId === '3rd Place' || m.awayTeamId === '3rd Place (TBD)') newAwayId = rank3 ? rank3.id : '3rd Place';
       if (m.awayTeamId === '4th Place' || m.awayTeamId === '4th Place (TBD)') newAwayId = rank4 ? rank4.id : '4th Place';
 
-      // Clean up venue string if it contains placeholders
+      // Update venue description cleanly for cup fixtures
       let newVenue = m.venue || 'De Anza Stadium';
-      if (rank1 && rank2 && (newVenue.includes('1st Place vs 2nd Place') || newVenue.includes('1st Place'))) {
-        const homeName = rank1.name;
-        const awayName = rank2.name;
-        if (newVenue.includes('1st Place vs 2nd Place')) {
-          newVenue = newVenue.replace('1st Place vs 2nd Place', `${homeName} vs ${awayName}`);
-        }
+      if (isFinal) {
+        newVenue =
+          rank1 && rank2
+            ? `De Anza Stadium (League Cup Final: ${rank1.name} vs ${rank2.name})`
+            : 'De Anza Stadium (League Cup Final: 1st Place vs 2nd Place)';
+      } else if (isSuperQual) {
+        newVenue =
+          rank2 && rank3
+            ? `De Anza Stadium (Super Sunday Cup Qualifier: ${rank2.name} vs ${rank3.name})`
+            : 'De Anza Stadium (Super Sunday Cup Qualifier: 2nd Place vs 3rd Place)';
+      } else if (isSuperFinal) {
+        const qualWinnerObj =
+          newAwayId !== 'tbd' ? teamsList.find((t) => t.id === newAwayId) || null : null;
+        const awayLabel = qualWinnerObj ? qualWinnerObj.name : 'Qualifier Winner';
+        newVenue = rank1
+          ? `De Anza Stadium (Super Sunday Cup Final: ${rank1.name} vs ${awayLabel})`
+          : `De Anza Stadium (Super Sunday Cup Final: 1st Place vs ${awayLabel})`;
       }
 
       updatedMatchesMap.set(m.id, {

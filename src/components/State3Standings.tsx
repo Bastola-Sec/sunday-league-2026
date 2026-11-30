@@ -309,7 +309,7 @@ export const State3Standings: React.FC<State3StandingsProps> = ({
   const isLeagueComplete =
     regularMatches.length > 0
       ? regularMatches.every((m) => m.isFinished === true || m.status === 'ended')
-      : displayTeams.length > 0 && displayTeams.every((t) => (t.played || 0) >= 4);
+      : false;
 
   const rank1Team = sortedTeams[0] || displayTeams[0];
   const rank2Team = sortedTeams[1] || displayTeams[1] || displayTeams[0];
@@ -322,7 +322,7 @@ export const State3Standings: React.FC<State3StandingsProps> = ({
   // Cup matches lookup strictly for selected season
   const leagueCupMatch = hasLeagueCup
     ? seasonMatches.find(
-        (m) => m.matchType === 'League Cup' || m.matchType === 'Finals' || m.id === `FIX-S${activeSeasonNum}-007` || m.id === 'FIX-007'
+        (m) => m.matchType === 'League Cup' || m.matchType === 'Finals' || m.id === 'FIX-007'
       )
     : undefined;
   const superCupQualifier = seasonMatches.find(
@@ -330,7 +330,6 @@ export const State3Standings: React.FC<State3StandingsProps> = ({
       m.matchType === 'Super Sunday Cup Qualifier' ||
       m.matchType === 'Super Cup Qualifier' ||
       m.id === `FIX-S${activeSeasonNum}-014` ||
-      m.id === `FIX-S${activeSeasonNum}-008` ||
       m.id === 'FIX-SC-QUAL' ||
       m.id === 'FIX-008'
   );
@@ -339,7 +338,6 @@ export const State3Standings: React.FC<State3StandingsProps> = ({
       m.matchType === 'Super Sunday Cup Final' ||
       m.matchType === 'Super Cup Final' ||
       m.id === `FIX-S${activeSeasonNum}-015` ||
-      m.id === `FIX-S${activeSeasonNum}-009` ||
       m.id === 'FIX-SC-FINAL' ||
       m.id === 'FIX-009'
   );
@@ -396,12 +394,16 @@ export const State3Standings: React.FC<State3StandingsProps> = ({
     }
   }
 
-  // 3. Super Cup Winner
+  // 3. Super Sunday Cup Winner
   let superCupWinner: Team | null = null;
-  if (superCupFinal && (superCupFinal.isFinished || superCupFinal.status === 'ended')) {
+  if (isLeagueComplete && superCupFinal && (superCupFinal.isFinished || superCupFinal.status === 'ended')) {
     if (superCupFinal.homeScore > superCupFinal.awayScore) {
-      superCupWinner = displayTeams.find((t) => t.id === superCupFinal.homeTeamId) || null;
+      superCupWinner = displayTeams.find((t) => t.id === superCupFinal.homeTeamId) || rank1Team || null;
     } else if (superCupFinal.awayScore > superCupFinal.homeScore) {
+      superCupWinner = displayTeams.find((t) => t.id === superCupFinal.awayTeamId) || null;
+    } else if ((superCupFinal.homePenalties ?? 0) > (superCupFinal.awayPenalties ?? 0)) {
+      superCupWinner = displayTeams.find((t) => t.id === superCupFinal.homeTeamId) || rank1Team || null;
+    } else if ((superCupFinal.awayPenalties ?? 0) > (superCupFinal.homePenalties ?? 0)) {
       superCupWinner = displayTeams.find((t) => t.id === superCupFinal.awayTeamId) || null;
     }
   }
@@ -1117,21 +1119,50 @@ export const State3Standings: React.FC<State3StandingsProps> = ({
           const qualifierData = getMatchTelemetry(superCupQualifier);
           const superCupFinalData = getMatchTelemetry(superCupFinal);
 
-          // Winners calculation
+          // Winners calculation (only resolves once all regular league matches are complete AND the cup match itself is finished)
           let leagueCupChampion: Team | null = null;
-          if (leagueCupData.isFinished || (leagueCupData.isStarted && leagueCupData.homeScore !== leagueCupData.awayScore)) {
-            leagueCupChampion = leagueCupData.homeScore > leagueCupData.awayScore ? rank1Team : rank2Team;
+          if (isLeagueComplete && leagueCupData.isFinished) {
+            if (leagueCupData.homeScore > leagueCupData.awayScore) {
+              leagueCupChampion = rank1Team;
+            } else if (leagueCupData.awayScore > leagueCupData.homeScore) {
+              leagueCupChampion = rank2Team;
+            } else if ((leagueCupMatch?.homePenalties ?? 0) >= (leagueCupMatch?.awayPenalties ?? 0)) {
+              leagueCupChampion = rank1Team;
+            } else {
+              leagueCupChampion = rank2Team;
+            }
           }
 
           let qualifierWinnerTeam: Team | null = null;
-          if (qualifierData.isFinished || (qualifierData.isStarted && qualifierData.homeScore !== qualifierData.awayScore)) {
-            qualifierWinnerTeam = qualifierData.homeScore > qualifierData.awayScore ? rank2Team : rank3Team;
+          if (isLeagueComplete && qualifierData.isFinished) {
+            if (qualifierData.homeScore > qualifierData.awayScore) {
+              qualifierWinnerTeam = displayTeams.find((t) => t.id === superCupQualifier?.homeTeamId) || rank2Team;
+            } else if (qualifierData.awayScore > qualifierData.homeScore) {
+              qualifierWinnerTeam = displayTeams.find((t) => t.id === superCupQualifier?.awayTeamId) || rank3Team;
+            } else if ((superCupQualifier?.homePenalties ?? 0) >= (superCupQualifier?.awayPenalties ?? 0)) {
+              qualifierWinnerTeam = displayTeams.find((t) => t.id === superCupQualifier?.homeTeamId) || rank2Team;
+            } else {
+              qualifierWinnerTeam = displayTeams.find((t) => t.id === superCupQualifier?.awayTeamId) || rank3Team;
+            }
           }
 
           let superCupChampion: Team | null = null;
-          if (superCupFinalData.isFinished || (superCupFinalData.isStarted && superCupFinalData.homeScore !== superCupFinalData.awayScore)) {
-            const oppTeam = qualifierWinnerTeam || rank2Team;
-            superCupChampion = superCupFinalData.homeScore > superCupFinalData.awayScore ? rank1Team : oppTeam;
+          if (isLeagueComplete && superCupFinalData.isFinished) {
+            const oppTeam =
+              displayTeams.find((t) => t.id === superCupFinal?.awayTeamId) ||
+              qualifierWinnerTeam ||
+              rank2Team;
+            const homeFinalTeam =
+              displayTeams.find((t) => t.id === superCupFinal?.homeTeamId) || rank1Team;
+            if (superCupFinalData.homeScore > superCupFinalData.awayScore) {
+              superCupChampion = homeFinalTeam;
+            } else if (superCupFinalData.awayScore > superCupFinalData.homeScore) {
+              superCupChampion = oppTeam;
+            } else if ((superCupFinal?.homePenalties ?? 0) >= (superCupFinal?.awayPenalties ?? 0)) {
+              superCupChampion = homeFinalTeam;
+            } else {
+              superCupChampion = oppTeam;
+            }
           }
 
           const effectiveCupTab = !hasLeagueCup ? 'super_cup' : cupTab;

@@ -174,6 +174,9 @@ export interface Match {
   awayLineupSubmitted?: boolean;
   motmPlayerName?: string;
   motmPlayerId?: string;
+  homePenalties?: number;
+  awayPenalties?: number;
+  tournamentName?: string;
 }
 
 export interface SpecialTournament {
